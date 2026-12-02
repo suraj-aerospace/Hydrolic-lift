@@ -1,0 +1,1891 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>HydroCAD 3D — Hydraulic Lift &amp; Pascal's Law Simulator</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+
+    <!-- Three.js r128 & OrbitControls -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+    <style>
+        :root {
+            --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            --font-mono: 'JetBrains Mono', monospace;
+        }
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: var(--font-sans);
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        .font-mono-tech {
+            font-family: var(--font-mono);
+        }
+
+        /* Fullscreen Interactive 3D Viewport */
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+            z-index: 1;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+
+        /* Glassmorphic HUD Themes (Dark Blueprint & Light Studio CAD) */
+        .cad-glass-dark {
+            background: rgba(15, 23, 42, 0.84);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(148, 163, 184, 0.22);
+            color: #f8fafc;
+        }
+        .cad-glass-light {
+            background: rgba(255, 255, 255, 0.88);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(15, 23, 42, 0.14);
+            color: #0f172a;
+        }
+
+        /* Adaptive High-Contrast Readout Colors for Light Studio Mode */
+        .cad-glass-light .tone-effort { color: #047857 !important; }
+        .cad-glass-light .tone-load   { color: #b91c1c !important; }
+        .cad-glass-light .tone-cyan   { color: #0369a1 !important; }
+        .cad-glass-light .tone-amber  { color: #b45309 !important; }
+        .cad-glass-light .select-themed {
+            background: rgba(241, 245, 249, 0.95);
+            color: #0f172a;
+            border-color: rgba(100, 116, 139, 0.4);
+        }
+        .cad-glass-dark .select-themed {
+            background: rgba(30, 41, 59, 0.85);
+            color: #f8fafc;
+            border-color: rgba(100, 116, 139, 0.5);
+        }
+
+        /* Custom Touch-Friendly Range Sliders */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            height: 6px;
+            border-radius: 999px;
+            background: rgba(100, 116, 139, 0.35);
+            outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #3b82f6;
+            border: 2px solid #ffffff;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.34);
+            cursor: pointer;
+            transition: transform 0.15s ease;
+        }
+        input[type="range"].slider-effort::-webkit-slider-thumb {
+            background: #10b981;
+        }
+        input[type="range"].slider-load::-webkit-slider-thumb {
+            background: #ef4444;
+        }
+        input[type="range"]::-webkit-slider-thumb:active {
+            transform: scale(1.18);
+        }
+
+        /* 2D Projected 3D CAD Callout Labels */
+        #labels-layer {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 5;
+            overflow: hidden;
+        }
+        .cad-label {
+            position: absolute;
+            transform: translate(-50%, -50%);
+            white-space: nowrap;
+            pointer-events: none;
+            transition: opacity 0.15s ease;
+            font-family: var(--font-mono);
+            font-size: 11px;
+            font-weight: 600;
+            padding: 2px 7px;
+            border-radius: 6px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+        }
+        .cad-label-dim {
+            background: rgba(15, 23, 42, 0.88);
+            color: #e2e8f0;
+            border: 1px solid rgba(148, 163, 184, 0.45);
+        }
+        .cad-label-load {
+            background: rgba(220, 38, 38, 0.92);
+            color: #ffffff;
+            border: 1px solid rgba(254, 202, 202, 0.65);
+        }
+        .cad-label-effort {
+            background: rgba(22, 163, 74, 0.92);
+            color: #ffffff;
+            border: 1px solid rgba(187, 247, 208, 0.65);
+        }
+        .cad-label-pressure {
+            background: rgba(2, 132, 199, 0.92);
+            color: #ffffff;
+            border: 1px solid rgba(186, 230, 253, 0.65);
+            font-size: 10.5px;
+        }
+
+        /* Custom Thin Scrollbar */
+        .custom-scroll::-webkit-scrollbar {
+            width: 5px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, 0.4);
+            border-radius: 999px;
+        }
+
+        /* Toast Notification Animation */
+        #toast {
+            transition: all 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100">
+
+    <!-- 3D WebGL Viewport -->
+    <div id="canvas-container"></div>
+
+    <!-- 2D Projected CAD Dimensions, Force Vectors & Pressure Labels -->
+    <div id="labels-layer"></div>
+
+    <!-- TOP HEADER BAR -->
+    <header class="fixed top-0 left-0 right-0 z-20 p-2 sm:p-3 pointer-events-none flex items-center justify-between gap-2">
+        <!-- Brand & Active Configuration Badge -->
+        <div id="header-card" class="cad-glass-dark pointer-events-auto rounded-2xl px-3 py-2 flex items-center gap-2.5 shadow-lg">
+            <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center shadow-inner shrink-0">
+                <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 18h16M6 18V9h4v9m4 0V6h6v12M8 9V4m-2 0h4m7 2V3m-3 0h6"/>
+                </svg>
+            </div>
+            <div class="leading-tight">
+                <div class="text-xs sm:text-sm font-bold tracking-tight flex items-center gap-1.5">
+                    <span>HydroCAD 3D</span>
+                    <span id="header-ima-badge" class="font-mono-tech text-[10px] px-1.5 py-0.5 rounded-md bg-cyan-500/20 text-cyan-400 tone-cyan border border-cyan-400/30">9:1</span>
+                </div>
+                <div id="header-sys-name" class="text-[10px] sm:text-xs opacity-70 truncate max-w-[140px] sm:max-w-[220px]">Workshop Hydraulic Jack</div>
+            </div>
+        </div>
+
+        <!-- Top Right Action Buttons -->
+        <div class="pointer-events-auto flex items-center gap-1.5 sm:gap-2">
+            <button id="btn-guide" class="cad-glass-dark hover:bg-blue-600/20 px-2.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-md transition active:scale-95" title="Pascal's Law Formulae & Structural Guide">
+                <svg class="w-4 h-4 text-cyan-400 tone-cyan" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
+                <span class="hidden sm:inline">Pascal's Law Guide</span>
+            </button>
+
+            <button id="btn-theme" class="cad-glass-dark hover:bg-slate-500/20 p-2 rounded-xl shadow-md transition active:scale-95" title="Toggle Light Studio / Dark Blueprint Theme">
+                <svg id="icon-sun" class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M4.22 4.22l1.42 1.42m12.72 12.72l1.42 1.42M1 12h2m18 0h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+                <svg id="icon-moon" class="w-4 h-4 text-indigo-600 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
+            </button>
+
+            <!-- Export CAD Menu -->
+            <div class="relative">
+                <button id="btn-export-toggle" class="cad-glass-dark hover:bg-emerald-600/20 px-2.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-md transition active:scale-95">
+                    <svg class="w-4 h-4 text-emerald-400 tone-effort" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                    <span class="hidden sm:inline">Export CAD</span>
+                </button>
+                <div id="export-dropdown" class="hidden absolute right-0 mt-2 w-44 cad-glass-dark rounded-xl p-1.5 shadow-xl z-30">
+                    <button id="btn-export-stl" class="w-full text-left px-3 py-2 rounded-lg text-xs font-medium hover:bg-blue-500/20 flex items-center justify-between transition">
+                        <span>Export .STL</span>
+                        <span class="font-mono-tech text-[10px] opacity-60">3D Print</span>
+                    </button>
+                    <button id="btn-export-obj" class="w-full text-left px-3 py-2 rounded-lg text-xs font-medium hover:bg-blue-500/20 flex items-center justify-between transition">
+                        <span>Export .OBJ</span>
+                        <span class="font-mono-tech text-[10px] opacity-60">CAD Mesh</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- FLOATING PASCAL'S LAW TELEMETRY WIDGET -->
+    <div id="telemetry-widget" class="fixed top-16 left-2 sm:left-3 z-10 pointer-events-auto w-[calc(100%-1rem)] sm:w-80 cad-glass-dark rounded-2xl p-3 shadow-xl">
+        <div class="flex items-center justify-between gap-2 mb-2">
+            <span class="text-[10px] uppercase tracking-wider font-bold opacity-70">Pascal's Law Status</span>
+            <span id="status-badge" class="font-mono-tech text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 tone-effort border border-emerald-400/30">
+                LIFT READY • 9.0× GAIN
+            </span>
+        </div>
+
+        <!-- Side-by-Side Effort vs Load Weight & Lift Capacity -->
+        <div class="grid grid-cols-2 gap-2">
+            <div class="rounded-xl p-2 bg-emerald-500/10 border border-emerald-500/25">
+                <div class="text-[10px] font-semibold text-emerald-400 tone-effort uppercase">Effort Input (F₁)</div>
+                <div id="val-effort-n" class="font-mono-tech text-base sm:text-lg font-bold text-emerald-300 tone-effort">180.0 N</div>
+                <div id="val-effort-req" class="font-mono-tech text-[10px] opacity-75">Min Req: 163.5 N</div>
+            </div>
+            <div class="rounded-xl p-2 bg-red-500/10 border border-red-500/25">
+                <div class="text-[10px] font-semibold text-red-400 tone-load uppercase">Load Weight (W)</div>
+                <div id="val-load-n" class="font-mono-tech text-base sm:text-lg font-bold text-red-300 tone-load">1471.5 N</div>
+                <div id="val-lift-cap" class="font-mono-tech text-[10px] opacity-75">Max F₂: 1620 N</div>
+            </div>
+        </div>
+
+        <!-- Overload Helper Banner (Visible when Effort * AMA < Load Weight) -->
+        <div id="overload-banner" class="hidden mt-2 px-2.5 py-1.5 rounded-xl bg-red-500/20 border border-red-400/40 flex items-center justify-between gap-2">
+            <span id="overload-msg" class="text-[10px] font-bold text-red-300 tone-load">Insufficient Effort!</span>
+            <button id="btn-auto-balance-banner" class="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold shrink-0 active:scale-95 transition">
+                Auto-Balance
+            </button>
+        </div>
+
+        <!-- Compact Pressure, Stroke & Work Readout Strip -->
+        <div class="mt-2 pt-2 border-t border-slate-500/20 grid grid-cols-3 gap-1 text-center">
+            <div>
+                <div class="text-[9px] uppercase opacity-60">Pressure (P₁=P₂)</div>
+                <div id="val-pressure" class="font-mono-tech text-xs font-bold text-cyan-400 tone-cyan">143.2 kPa</div>
+            </div>
+            <div>
+                <div class="text-[9px] uppercase opacity-60">Stroke s₁ / s₂</div>
+                <div id="val-stroke" class="font-mono-tech text-xs font-bold">0 / 0.0 mm</div>
+            </div>
+            <div>
+                <div class="text-[9px] uppercase opacity-60">Work In / Out</div>
+                <div id="val-work" class="font-mono-tech text-xs font-bold">0 / 0 J</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- DESKTOP CAMERA PRESETS BAR -->
+    <div id="camera-bar" class="hidden md:flex fixed bottom-3 left-3 z-10 pointer-events-auto cad-glass-dark rounded-2xl p-1.5 items-center gap-1 shadow-xl">
+        <button data-cam="iso" class="cam-btn px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-blue-600 text-white transition">Iso</button>
+        <button data-cam="front" class="cam-btn px-2.5 py-1.5 rounded-xl text-xs font-semibold hover:bg-slate-500/20 transition">Front</button>
+        <button data-cam="side" class="cam-btn px-2.5 py-1.5 rounded-xl text-xs font-semibold hover:bg-slate-500/20 transition">Side</button>
+        <button data-cam="top" class="cam-btn px-2.5 py-1.5 rounded-xl text-xs font-semibold hover:bg-slate-500/20 transition">Top</button>
+        <button data-cam="manifold" class="cam-btn px-2.5 py-1.5 rounded-xl text-xs font-semibold hover:bg-slate-500/20 transition">Gauge</button>
+    </div>
+
+    <!-- MOBILE FLOATING QUICK-STROKE BAR -->
+    <div id="mobile-quick-bar" class="lg:hidden fixed bottom-2 left-2 right-2 z-20 cad-glass-dark rounded-2xl p-2.5 shadow-2xl flex items-center gap-2.5">
+        <button id="btn-play-mobile" class="w-10 h-10 rounded-xl bg-blue-600 hover:bg-blue-500 text-white flex items-center justify-center shrink-0 shadow-md active:scale-95 transition" title="Play / Pause Hydraulic Cycle">
+            <svg class="w-5 h-5 play-icon" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+            <svg class="w-5 h-5 pause-icon hidden" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+        </button>
+        <div class="flex-1 min-w-0">
+            <div class="flex justify-between text-[10px] font-semibold mb-1">
+                <span>Press Effort Piston (s₁)</span>
+                <span id="mobile-stroke-pct" class="font-mono-tech text-cyan-400 tone-cyan">0%</span>
+            </div>
+            <input id="slider-stroke-mobile" type="range" min="0" max="100" value="0" step="0.2" class="w-full">
+        </div>
+        <button id="btn-open-drawer" class="px-3 py-2.5 rounded-xl bg-slate-700/80 hover:bg-slate-600 text-white text-xs font-bold flex items-center gap-1.5 shrink-0 active:scale-95 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/></svg>
+            <span>Controls</span>
+        </button>
+    </div>
+
+    <!-- MAIN CONTROLS SIDEBAR (Desktop) / COLLAPSIBLE BOTTOM DRAWER (Mobile) -->
+    <aside id="control-drawer" class="fixed z-30 transition-transform duration-300 ease-out
+        bottom-0 left-0 right-0 max-h-[82vh] rounded-t-3xl translate-y-full
+        lg:translate-y-0 lg:top-16 lg:right-3 lg:left-auto lg:bottom-3 lg:w-80 lg:max-h-none lg:rounded-2xl
+        cad-glass-dark shadow-2xl flex flex-col overflow-hidden">
+
+        <!-- Mobile Drawer Header -->
+        <div class="lg:hidden flex items-center justify-between px-4 py-3 border-b border-slate-500/20">
+            <span class="text-xs font-bold uppercase tracking-wider opacity-80">Hydraulic CAD &amp; Physics Controls</span>
+            <button id="btn-close-drawer" class="p-1.5 rounded-lg bg-slate-500/20 hover:bg-slate-500/30 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+            </button>
+        </div>
+
+        <!-- Scrollable Controls Content -->
+        <div class="p-3.5 space-y-4 overflow-y-auto custom-scroll flex-1">
+
+            <!-- 1. Five Parametric Cylinder Configurations -->
+            <div>
+                <label class="text-[11px] font-bold uppercase tracking-wider opacity-70 block mb-2">1. Cylinder Ratio (A₂ : A₁)</label>
+                <div class="grid grid-cols-1 gap-1.5" id="system-buttons">
+                    <button data-sys="0" class="sys-btn text-left px-3 py-2 rounded-xl border border-slate-500/25 hover:border-cyan-400/60 transition flex items-center justify-between">
+                        <div>
+                            <div class="text-xs font-bold">Equal Bore Transfer</div>
+                            <div class="text-[10px] opacity-65">Ø60 → Ø60 mm • Direct pressure relay</div>
+                        </div>
+                        <span class="font-mono-tech text-xs font-bold px-2 py-0.5 rounded-md bg-slate-500/20">1:1</span>
+                    </button>
+                    <button data-sys="1" class="sys-btn text-left px-3 py-2 rounded-xl border border-slate-500/25 hover:border-cyan-400/60 transition flex items-center justify-between">
+                        <div>
+                            <div class="text-xs font-bold">Lab Bench Press</div>
+                            <div class="text-[10px] opacity-65">Ø40 → Ø80 mm • 2× diameter bore</div>
+                        </div>
+                        <span class="font-mono-tech text-xs font-bold px-2 py-0.5 rounded-md bg-slate-500/20">4:1</span>
+                    </button>
+                    <button data-sys="2" class="sys-btn text-left px-3 py-2 rounded-xl border border-cyan-500 bg-cyan-500/15 transition flex items-center justify-between">
+                        <div>
+                            <div class="text-xs font-bold">Workshop Hydraulic Jack</div>
+                            <div class="text-[10px] opacity-65">Ø40 → Ø120 mm • 3× diameter bore</div>
+                        </div>
+                        <span class="font-mono-tech text-xs font-bold px-2 py-0.5 rounded-md bg-cyan-500 text-slate-950">9:1</span>
+                    </button>
+                    <button data-sys="3" class="sys-btn text-left px-3 py-2 rounded-xl border border-slate-500/25 hover:border-cyan-400/60 transition flex items-center justify-between">
+                        <div>
+                            <div class="text-xs font-bold">Garage Car Lift</div>
+                            <div class="text-[10px] opacity-65">Ø35 → Ø140 mm • 4× diameter bore</div>
+                        </div>
+                        <span class="font-mono-tech text-xs font-bold px-2 py-0.5 rounded-md bg-slate-500/20">16:1</span>
+                    </button>
+                    <button data-sys="4" class="sys-btn text-left px-3 py-2 rounded-xl border border-slate-500/25 hover:border-cyan-400/60 transition flex items-center justify-between">
+                        <div>
+                            <div class="text-xs font-bold">Heavy Industrial Press</div>
+                            <div class="text-[10px] opacity-65">Ø30 → Ø150 mm • 5× diameter bore</div>
+                        </div>
+                        <span class="font-mono-tech text-xs font-bold px-2 py-0.5 rounded-md bg-slate-500/20">25:1</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 2. Load & Effort Control Panel -->
+            <div class="p-3 rounded-xl bg-slate-500/10 border border-slate-500/20 space-y-3">
+                <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-bold uppercase tracking-wider opacity-80">2. Load &amp; Effort Control</span>
+                    <button id="btn-auto-balance" class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-400 tone-effort border border-emerald-400/30 hover:bg-emerald-500/30 transition">
+                        Auto-Match F₁
+                    </button>
+                </div>
+
+                <!-- Applied Effort Force F1 -->
+                <div>
+                    <div class="flex justify-between text-xs mb-1">
+                        <span class="font-semibold text-emerald-400 tone-effort">Effort Force (F₁)</span>
+                        <span id="val-effort-slider" class="font-mono-tech font-bold text-emerald-300 tone-effort">180 N</span>
+                    </div>
+                    <input id="slider-effort" type="range" min="10" max="600" value="180" step="5" class="w-full slider-effort">
+                </div>
+
+                <!-- Payload Mass m -->
+                <div>
+                    <div class="flex justify-between text-xs mb-1">
+                        <span class="font-semibold text-red-400 tone-load">Load Mass (m)</span>
+                        <span id="val-mass-slider" class="font-mono-tech font-bold text-red-300 tone-load">150 kg</span>
+                    </div>
+                    <input id="slider-mass" type="range" min="20" max="1000" value="150" step="10" class="w-full slider-load">
+                </div>
+
+                <!-- Effort Piston Stroke Control -->
+                <div class="pt-2 border-t border-slate-500/20 space-y-2">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-semibold opacity-90">Input Stroke (s₁)</span>
+                        <span id="val-stroke-pct" class="font-mono-tech text-xs font-bold text-cyan-400 tone-cyan">0%</span>
+                    </div>
+                    <input id="slider-stroke" type="range" min="0" max="100" value="0" step="0.2" class="w-full">
+                    <div class="flex items-center gap-2">
+                        <button id="btn-play" class="flex-1 py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-md active:scale-95 transition">
+                            <svg class="w-4 h-4 play-icon" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                            <svg class="w-4 h-4 pause-icon hidden" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+                            <span id="play-label">Auto-Cycle</span>
+                        </button>
+                        <button id="btn-reset" class="py-2 px-3 rounded-xl bg-slate-500/20 hover:bg-slate-500/30 text-xs font-bold active:scale-95 transition">
+                            Reset
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3. Gravity & Seal Efficiency Controls -->
+            <div class="space-y-2.5">
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="text-[10px] font-bold uppercase opacity-65 block mb-1">Gravity</label>
+                        <select id="select-gravity" class="select-themed w-full rounded-xl px-2.5 py-1.5 text-xs font-semibold border outline-none">
+                            <option value="9.81" selected>Earth (9.81)</option>
+                            <option value="1.62">Moon (1.62)</option>
+                            <option value="3.72">Mars (3.72)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="text-[10px] font-bold uppercase opacity-65 block mb-1">Seal Friction</label>
+                        <button id="btn-friction" class="w-full rounded-xl px-2.5 py-1.5 text-xs font-bold border border-emerald-500/40 bg-emerald-500/15 text-emerald-400 tone-effort transition">
+                            Ideal (100%)
+                        </button>
+                    </div>
+                </div>
+                <div id="friction-readout" class="hidden text-[11px] font-mono-tech px-2.5 py-1.5 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-300 tone-amber flex justify-between">
+                    <span>AMA: <strong id="val-ama">8.28</strong></span>
+                    <span>Seal Eff: <strong id="val-eff">92.0%</strong></span>
+                </div>
+            </div>
+
+            <!-- 4. CAD Structure Modes & Overlays -->
+            <div class="space-y-2.5 pt-2 border-t border-slate-500/20">
+                <label class="text-[11px] font-bold uppercase tracking-wider opacity-70 block">3. CAD Structure &amp; Overlays</label>
+
+                <!-- 4 Render Modes -->
+                <div class="grid grid-cols-4 gap-1">
+                    <button data-mode="cutaway" class="mode-btn py-1.5 rounded-xl text-[11px] font-bold bg-blue-600 text-white transition">Cutaway</button>
+                    <button data-mode="solid" class="mode-btn py-1.5 rounded-xl text-[11px] font-bold bg-slate-500/20 hover:bg-slate-500/30 transition">Solid</button>
+                    <button data-mode="xray" class="mode-btn py-1.5 rounded-xl text-[11px] font-bold bg-slate-500/20 hover:bg-slate-500/30 transition">X-Ray</button>
+                    <button data-mode="wireframe" class="mode-btn py-1.5 rounded-xl text-[11px] font-bold bg-slate-500/20 hover:bg-slate-500/30 transition">Wire</button>
+                </div>
+
+                <!-- Overlay Toggles -->
+                <div class="grid grid-cols-2 gap-2">
+                    <button id="toggle-vectors" class="py-2 px-2.5 rounded-xl text-xs font-bold border border-cyan-500/50 bg-cyan-500/20 text-cyan-300 tone-cyan flex items-center justify-center gap-1.5 transition">
+                        <span class="w-2 h-2 rounded-full bg-cyan-400"></span> Vectors &amp; P
+                    </button>
+                    <button id="toggle-dims" class="py-2 px-2.5 rounded-xl text-xs font-bold border border-blue-500/50 bg-blue-500/20 text-blue-300 tone-cyan flex items-center justify-center gap-1.5 transition">
+                        <span class="w-2 h-2 rounded-full bg-blue-400"></span> Dimensions
+                    </button>
+                </div>
+
+                <!-- Mobile Camera Presets -->
+                <div class="md:hidden pt-1">
+                    <label class="text-[10px] font-bold uppercase opacity-65 block mb-1.5">Camera Views</label>
+                    <div class="grid grid-cols-5 gap-1">
+                        <button data-cam="iso" class="cam-btn py-1.5 rounded-lg text-[11px] font-bold bg-blue-600 text-white">Iso</button>
+                        <button data-cam="front" class="cam-btn py-1.5 rounded-lg text-[11px] font-bold bg-slate-500/20">Front</button>
+                        <button data-cam="side" class="cam-btn py-1.5 rounded-lg text-[11px] font-bold bg-slate-500/20">Side</button>
+                        <button data-cam="top" class="cam-btn py-1.5 rounded-lg text-[11px] font-bold bg-slate-500/20">Top</button>
+                        <button data-cam="manifold" class="cam-btn py-1.5 rounded-lg text-[11px] font-bold bg-slate-500/20">Gauge</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- PASCAL'S LAW EDUCATIONAL GUIDE MODAL -->
+    <div id="guide-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-950/75 backdrop-blur-sm">
+        <div class="cad-glass-dark max-w-xl w-full max-h-[88vh] rounded-3xl shadow-2xl flex flex-col overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-500/20 flex items-center justify-between">
+                <div>
+                    <h2 class="text-base sm:text-lg font-extrabold">Pascal's Law: Hydraulic Lift Architecture</h2>
+                    <p class="text-xs opacity-70">Fluid Pressure Transmission, Force Multiplication &amp; CAD Structure</p>
+                </div>
+                <button id="btn-close-guide" class="p-2 rounded-xl bg-slate-500/20 hover:bg-slate-500/30 transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+            <div class="p-5 space-y-4 overflow-y-auto custom-scroll text-xs sm:text-sm leading-relaxed">
+                <div class="p-3.5 rounded-2xl bg-cyan-500/15 border border-cyan-400/30">
+                    <div class="font-bold text-cyan-300 tone-cyan mb-1">Core Principle: Equal Pressure, Multiplied Force</div>
+                    <p class="opacity-90">
+                        Pressure applied to a confined, incompressible hydraulic fluid is transmitted <strong>undiminished in every direction</strong>. Pressing down on the narrow input area <strong>A₁</strong> generates fluid pressure <strong>P = F₁ / A₁</strong>, which pushes upward across the larger output area <strong>A₂</strong> to produce a lifted force <strong>F₂ = F₁ × (A₂ / A₁) = F₁ × (d₂ / d₁)²</strong>.
+                    </p>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 font-mono-tech text-xs">
+                    <div class="p-3 rounded-xl bg-slate-800/70 text-slate-100 border border-slate-700">
+                        <div class="text-[10px] uppercase text-cyan-400 mb-1">Pascal's Law Pressure</div>
+                        <div class="font-bold text-sm">P = F₁ / A₁ = F₂ / A₂</div>
+                    </div>
+                    <div class="p-3 rounded-xl bg-slate-800/70 text-slate-100 border border-slate-700">
+                        <div class="text-[10px] uppercase text-emerald-400 mb-1">Ideal Mechanical Advantage</div>
+                        <div class="font-bold text-sm">IMA = A₂ / A₁ = (d₂ / d₁)²</div>
+                    </div>
+                    <div class="p-3 rounded-xl bg-slate-800/70 text-slate-100 border border-slate-700">
+                        <div class="text-[10px] uppercase text-amber-400 mb-1">Incompressible Volume</div>
+                        <div class="font-bold text-sm">A₁ · s₁ = A₂ · s₂</div>
+                    </div>
+                    <div class="p-3 rounded-xl bg-slate-800/70 text-slate-100 border border-slate-700">
+                        <div class="text-[10px] uppercase text-purple-400 mb-1">Work Conservation</div>
+                        <div class="font-bold text-sm">W_in = F₁·s₁ = F₂·s₂ = W_out</div>
+                    </div>
+                </div>
+
+                <div class="space-y-1.5">
+                    <div class="font-bold text-xs uppercase tracking-wider opacity-75">3D CAD Structural Subsystems</div>
+                    <ul class="list-disc pl-5 space-y-1 opacity-85 text-xs">
+                        <li><strong>Cutaway Twin Barrels:</strong> Heavy-wall machined steel cylinders with top blue flange collars and bottom chamber plugs bolted to a rigid baseplate.</li>
+                        <li><strong>Dual O-Ring Piston Assemblies:</strong> Aluminum piston heads fitted with twin elastomeric seals, chrome rods, green effort pad, and a gusset-reinforced steel lifting deck.</li>
+                        <li><strong>Lower Manifold &amp; Bourdon Gauge:</strong> Rigid transfer pipe with a central brass check-valve block and a working 0–5 bar analog pressure dial.</li>
+                        <li><strong>Overload Equilibrium Physics:</strong> Reduce <em>Effort Force (F₁)</em> below required force or increase <em>Load Mass (m)</em> to see the overload warning trigger and the payload settle downward under gravity.</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- TOAST NOTIFICATION -->
+    <div id="toast" class="fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold shadow-xl opacity-0 pointer-events-none translate-y-3">
+        Exported CAD model!
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MAIN 3D CAD ENGINE & PASCAL'S LAW PHYSICS SIMULATOR                   -->
+    <!-- ===================================================================== -->
+    <script>
+    (function () {
+        'use strict';
+
+        // -------------------------------------------------------------------
+        // 1. HYDRAULIC LIFT CONFIGURATIONS & STRUCTURAL CONSTANTS
+        // -------------------------------------------------------------------
+        const VIS_SCALE = 2.8;       // Converts real meters to clean 3D viewport units
+        const BASE_W = 1.48;         // Baseplate width
+        const BASE_H = 0.08;         // Baseplate thickness
+        const BASE_D = 0.76;         // Baseplate depth
+        const CYL_WALL = 0.022;      // Cylinder steel wall thickness
+        const CYL_H = 1.04;          // Cylinder barrel height above baseplate
+        const FLUID_FLOOR_Y = 0.12;  // Internal chamber floor height
+        const PIPE_Y = 0.19;         // Connecting lower manifold centerline Y
+        const PIPE_R_IN = 0.032;     // Manifold inner bore radius
+        const PIPE_WALL = 0.014;     // Manifold pipe wall thickness
+        const PISTON_H = 0.09;       // Machined aluminum piston head thickness
+
+        const X1 = -0.38;            // Effort cylinder center X
+        const X2 = 0.25;             // Load cylinder center X
+        const MAX_STROKE_M = 0.24;   // 240 mm real-world input stroke
+        const MAX_STROKE_VIS = 0.64; // Corresponding scene travel for input piston
+
+        const SYSTEMS = [
+            {
+                id: 0,
+                name: 'Equal Bore Transfer',
+                ratioLabel: '1:1',
+                d1mm: 60,
+                d2mm: 60,
+                defaultEffortN: 540,
+                defaultMassKg: 50,
+                y2Rest: 0.28
+            },
+            {
+                id: 1,
+                name: 'Lab Bench Press',
+                ratioLabel: '4:1',
+                d1mm: 40,
+                d2mm: 80,
+                defaultEffortN: 260,
+                defaultMassKg: 90,
+                y2Rest: 0.34
+            },
+            {
+                id: 2,
+                name: 'Workshop Hydraulic Jack',
+                ratioLabel: '9:1',
+                d1mm: 40,
+                d2mm: 120,
+                defaultEffortN: 180,
+                defaultMassKg: 150,
+                y2Rest: 0.36
+            },
+            {
+                id: 3,
+                name: 'Garage Car Lift',
+                ratioLabel: '16:1',
+                d1mm: 35,
+                d2mm: 140,
+                defaultEffortN: 240,
+                defaultMassKg: 350,
+                y2Rest: 0.38
+            },
+            {
+                id: 4,
+                name: 'Heavy Industrial Press',
+                ratioLabel: '25:1',
+                d1mm: 30,
+                d2mm: 150,
+                defaultEffortN: 280,
+                defaultMassKg: 650,
+                y2Rest: 0.40
+            }
+        ];
+
+        // -------------------------------------------------------------------
+        // 2. APPLICATION STATE
+        // -------------------------------------------------------------------
+        const state = {
+            systemIndex: 2,        // Default: Workshop Hydraulic Jack (9:1)
+            effortN: 180,          // Applied Effort Force F1 (10 to 600 N)
+            massKg: 150,           // Payload Mass m (20 to 1000 kg)
+            targetStrokePct: 0,    // User-requested input stroke (0 to 100%)
+            actualStrokePct: 0,    // Physically realized stroke (settles when overloaded)
+            gravity: 9.81,         // m/s^2
+            realisticFriction: false,
+            isPlaying: false,
+            playDir: 1,
+            renderMode: 'cutaway', // 'cutaway' | 'solid' | 'xray' | 'wireframe'
+            darkTheme: true,
+            showVectors: true,
+            showDims: true,
+            flowPhase: 0
+        };
+
+        // -------------------------------------------------------------------
+        // 3. THREE.JS SCENE, CAMERA, RENDERER & STUDIO LIGHTING
+        // -------------------------------------------------------------------
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x0b1120);
+
+        const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.05, 50);
+        camera.position.set(1.55, 1.55, 2.55);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.15;
+        container.appendChild(renderer.domElement);
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.07;
+        controls.target.set(-0.04, 0.92, 0);
+        controls.minDistance = 0.72;
+        controls.maxDistance = 7.2;
+        controls.maxPolarAngle = Math.PI * 0.495;
+        controls.update();
+
+        // Three-Point CAD Studio Lighting
+        const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 0.88);
+        scene.add(hemiLight);
+
+        const dirLight = new THREE.DirectionalLight(0xffffff, 1.25);
+        dirLight.position.set(3.2, 5.4, 4.2);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 1024;
+        dirLight.shadow.mapSize.height = 1024;
+        dirLight.shadow.camera.near = 0.5;
+        dirLight.shadow.camera.far = 14;
+        const dShadow = 2.0;
+        dirLight.shadow.camera.left = -dShadow;
+        dirLight.shadow.camera.right = dShadow;
+        dirLight.shadow.camera.top = dShadow;
+        dirLight.shadow.camera.bottom = -dShadow;
+        scene.add(dirLight);
+
+        const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.55);
+        rimLight.position.set(-3.0, 2.5, -2.5);
+        scene.add(rimLight);
+
+        // Dual Theme CAD Floor Grids & Shadow Receiver
+        const gridHelperDark = new THREE.GridHelper(10, 20, 0x334155, 0x1e293b);
+        scene.add(gridHelperDark);
+
+        const gridHelperLight = new THREE.GridHelper(10, 20, 0x94a3b8, 0xcbd5e1);
+        gridHelperLight.visible = false;
+        scene.add(gridHelperLight);
+
+        const floorPlane = new THREE.Mesh(
+            new THREE.PlaneGeometry(12, 12),
+            new THREE.ShadowMaterial({ opacity: 0.32 })
+        );
+        floorPlane.rotation.x = -Math.PI / 2;
+        floorPlane.position.y = -0.002;
+        floorPlane.receiveShadow = true;
+        scene.add(floorPlane);
+
+        // -------------------------------------------------------------------
+        // 4. SHARED ENGINEERING CAD MATERIALS
+        // -------------------------------------------------------------------
+        const materials = {
+            darkBase: new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.55, roughness: 0.45 }),
+            cylSteel: new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.72, roughness: 0.28, side: THREE.DoubleSide }),
+            cylCutFace: new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.45, roughness: 0.35 }),
+            flangeBlue: new THREE.MeshStandardMaterial({ color: 0x2563eb, metalness: 0.45, roughness: 0.35, side: THREE.DoubleSide }),
+            pistonAlum: new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.82, roughness: 0.22 }),
+            chromeRod: new THREE.MeshStandardMaterial({ color: 0xf1f5f9, metalness: 0.92, roughness: 0.14 }),
+            oRingRubber: new THREE.MeshStandardMaterial({ color: 0x111827, metalness: 0.1, roughness: 0.85 }),
+            brassValve: new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.82, roughness: 0.24 }),
+            gaugeDial: new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.05, roughness: 0.6 }),
+            gaugeNeedle: new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0x7f1d1d, roughness: 0.3 }),
+            effortPad: new THREE.MeshStandardMaterial({ color: 0x16a34a, metalness: 0.3, roughness: 0.35 }),
+            platformSteel: new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.65, roughness: 0.35 }),
+            castIron: new THREE.MeshStandardMaterial({ color: 0x1f2937, metalness: 0.55, roughness: 0.58 }),
+            loadAccentOk: new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0x78350f, roughness: 0.3 }),
+            loadAccentOver: new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0x991b1b, roughness: 0.25 }),
+            fluidOil: new THREE.MeshPhysicalMaterial({
+                color: 0x0ea5e9,
+                emissive: 0x0369a1,
+                emissiveIntensity: 0.28,
+                roughness: 0.12,
+                metalness: 0.05,
+                transparent: true,
+                opacity: 0.78,
+                depthWrite: false
+            }),
+            fluidParticle: new THREE.MeshBasicMaterial({ color: 0xbae6fd }),
+            vectorLoad: new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0x7f1d1d, roughness: 0.3 }),
+            vectorEffort: new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x14532d, roughness: 0.3 }),
+            vectorPressure: new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0369a1, roughness: 0.25 }),
+            dimLine: new THREE.LineBasicMaterial({ color: 0x60a5fa })
+        };
+
+        // -------------------------------------------------------------------
+        // 5. SCENE GROUPS (Exportable CAD Rig + Fluid + Overlays)
+        // -------------------------------------------------------------------
+        const cadRigGroup = new THREE.Group();
+        scene.add(cadRigGroup);
+
+        const baseGroup = new THREE.Group();
+        cadRigGroup.add(baseGroup);
+
+        const hydraulicAssemblyGroup = new THREE.Group();
+        cadRigGroup.add(hydraulicAssemblyGroup);
+
+        const fluidGroup = new THREE.Group();
+        scene.add(fluidGroup);
+
+        const vectorsGroup = new THREE.Group();
+        scene.add(vectorsGroup);
+
+        const dimsGroup = new THREE.Group();
+        scene.add(dimsGroup);
+
+        /**
+         * Builds the static heavy structural baseplate, corner hex bolts,
+         * and the vertical millimeter scale post on the left side.
+         */
+        function buildBaseRig() {
+            const baseMesh = new THREE.Mesh(new THREE.BoxGeometry(BASE_W, BASE_H, BASE_D), materials.darkBase);
+            baseMesh.position.set(-0.04, BASE_H / 2, 0);
+            baseMesh.receiveShadow = true;
+            baseMesh.castShadow = true;
+            baseGroup.add(baseMesh);
+
+            // Corner Hex Mounting Bolts
+            const boltGeo = new THREE.CylinderGeometry(0.024, 0.024, 0.022, 6);
+            const washerGeo = new THREE.CylinderGeometry(0.034, 0.034, 0.008, 16);
+            [
+                [-BASE_W / 2 + 0.05, -BASE_D / 2 + 0.08],
+                [BASE_W / 2 - 0.13, -BASE_D / 2 + 0.08],
+                [-BASE_W / 2 + 0.05, BASE_D / 2 - 0.08],
+                [BASE_W / 2 - 0.13, BASE_D / 2 - 0.08]
+            ].forEach(([bx, bz]) => {
+                const washer = new THREE.Mesh(washerGeo, materials.cylSteel);
+                washer.position.set(bx, BASE_H + 0.004, bz);
+                const bolt = new THREE.Mesh(boltGeo, materials.chromeRod);
+                bolt.position.set(bx, BASE_H + 0.015, bz);
+                bolt.castShadow = true;
+                baseGroup.add(washer, bolt);
+            });
+
+            // Vertical Precision Millimeter Scale Post on Far Left
+            const postX = -BASE_W / 2 + 0.05;
+            const postH = 1.86;
+            const post = new THREE.Mesh(new THREE.BoxGeometry(0.042, postH, 0.042), materials.pistonAlum);
+            post.position.set(postX, BASE_H + postH / 2, -0.18);
+            post.castShadow = true;
+            post.receiveShadow = true;
+            baseGroup.add(post);
+
+            const postFoot = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.024, 0.09), materials.flangeBlue);
+            postFoot.position.set(postX, BASE_H + 0.012, -0.18);
+            baseGroup.add(postFoot);
+
+            const tickMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+            for (let y = 0.20; y <= 1.82; y += 0.05) {
+                const isMajor = Math.round(y * 100) % 25 === 0;
+                const tick = new THREE.Mesh(new THREE.BoxGeometry(isMajor ? 0.028 : 0.014, isMajor ? 0.006 : 0.0035, 0.004), tickMat);
+                tick.position.set(postX + 0.008, y, -0.158);
+                baseGroup.add(tick);
+            }
+        }
+        buildBaseRig();
+
+        // -------------------------------------------------------------------
+        // 6. PARAMETRIC CAD GEOMETRY BUILDERS
+        // -------------------------------------------------------------------
+
+        /**
+         * Creates a hollow cylinder barrel or pipe, either full 360 deg (Solid)
+         * or sliced open on the front +Z half (Cutaway) with machined cross-section faces.
+         */
+        function createHollowCylinder(rIn, rOut, height, isCutaway, wallMat, cutFaceMat) {
+            const group = new THREE.Group();
+            const pts = [
+                new THREE.Vector2(rIn, 0),
+                new THREE.Vector2(rOut, 0),
+                new THREE.Vector2(rOut, height),
+                new THREE.Vector2(rIn, height),
+                new THREE.Vector2(rIn, 0)
+            ];
+            const phiStart = isCutaway ? Math.PI / 2 : 0;
+            const phiLength = isCutaway ? Math.PI : Math.PI * 2;
+            const segs = isCutaway ? 32 : 48;
+
+            const shellGeo = new THREE.LatheGeometry(pts, segs, phiStart, phiLength);
+            const shell = new THREE.Mesh(shellGeo, wallMat);
+            shell.castShadow = true;
+            shell.receiveShadow = true;
+            group.add(shell);
+
+            if (isCutaway) {
+                const wallW = rOut - rIn;
+                const faceGeo = new THREE.PlaneGeometry(wallW, height);
+                const leftFace = new THREE.Mesh(faceGeo, cutFaceMat);
+                leftFace.position.set(-(rIn + wallW / 2), height / 2, 0.0006);
+                group.add(leftFace);
+
+                const rightFace = new THREE.Mesh(faceGeo, cutFaceMat);
+                rightFace.position.set(rIn + wallW / 2, height / 2, 0.0006);
+                group.add(rightFace);
+            }
+            return group;
+        }
+
+        /**
+         * Creates an aluminum piston head with dual black elastomeric O-rings,
+         * chrome piston rod, and either the green effort pad (Cylinder 1)
+         * or gusset-reinforced steel lifting platform (Cylinder 2).
+         */
+        function createPistonAssembly(radius, rodRadius, rodHeight, plateRadius, plateHeight, isEffort) {
+            const group = new THREE.Group();
+
+            // Aluminum Piston Head (bottom face sits at local y = 0)
+            const head = new THREE.Mesh(
+                new THREE.CylinderGeometry(radius - 0.002, radius - 0.002, PISTON_H, 36),
+                materials.pistonAlum
+            );
+            head.position.y = PISTON_H / 2;
+            head.castShadow = true;
+            group.add(head);
+
+            // Dual Elastomeric Black O-Ring Seals
+            const oRingGeo = new THREE.TorusGeometry(radius - 0.003, 0.0068, 10, 36);
+            oRingGeo.rotateX(Math.PI / 2);
+            [0.022, PISTON_H - 0.022].forEach(oy => {
+                const ring = new THREE.Mesh(oRingGeo, materials.oRingRubber);
+                ring.position.y = oy;
+                group.add(ring);
+            });
+
+            // Hardened Chrome Piston Rod
+            const rod = new THREE.Mesh(
+                new THREE.CylinderGeometry(rodRadius, rodRadius, rodHeight, 24),
+                materials.chromeRod
+            );
+            rod.position.y = PISTON_H + rodHeight / 2;
+            rod.castShadow = true;
+            group.add(rod);
+
+            if (isEffort) {
+                // Green Circular Effort Pad
+                const pad = new THREE.Mesh(
+                    new THREE.CylinderGeometry(plateRadius, plateRadius * 0.92, plateHeight, 32),
+                    materials.effortPad
+                );
+                pad.position.y = PISTON_H + rodHeight + plateHeight / 2;
+                pad.castShadow = true;
+                pad.receiveShadow = true;
+                group.add(pad);
+            } else {
+                // Structural Steel Lifting Platform
+                const deck = new THREE.Mesh(
+                    new THREE.BoxGeometry(plateRadius * 2.1, plateHeight, plateRadius * 1.9),
+                    materials.platformSteel
+                );
+                deck.position.y = PISTON_H + rodHeight + plateHeight / 2;
+                deck.castShadow = true;
+                deck.receiveShadow = true;
+                group.add(deck);
+
+                // Under-Deck Blue Gusset Collar
+                const collar = new THREE.Mesh(
+                    new THREE.CylinderGeometry(rodRadius * 2.0, rodRadius * 1.35, 0.04, 24),
+                    materials.flangeBlue
+                );
+                collar.position.y = PISTON_H + rodHeight - 0.02;
+                group.add(collar);
+            }
+            return group;
+        }
+
+        function createForceArrow(material, scaleFactor) {
+            const s = scaleFactor || 1.0;
+            const group = new THREE.Group();
+            const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.011 * s, 0.011 * s, 1, 14), material);
+            shaft.name = 'shaft';
+            const head = new THREE.Mesh(new THREE.ConeGeometry(0.028 * s, 0.072 * s, 16), material);
+            head.name = 'head';
+            group.add(shaft, head);
+            return group;
+        }
+
+        function setArrowTransform(arrow, origin, dirY, length) {
+            const clampedLen = Math.max(0.11, Math.min(0.55, length));
+            arrow.position.copy(origin);
+            const shaft = arrow.getObjectByName('shaft');
+            const head = arrow.getObjectByName('head');
+            const headH = 0.072;
+            const shaftLen = Math.max(0.04, clampedLen - headH);
+            shaft.scale.set(1, shaftLen, 1);
+            shaft.position.y = dirY * (shaftLen / 2);
+            head.position.y = dirY * (shaftLen + headH / 2);
+            head.rotation.z = dirY > 0 ? 0 : Math.PI;
+        }
+
+        function addDimLine(p1, p2) {
+            const geo = new THREE.BufferGeometry().setFromPoints([p1, p2]);
+            dimsGroup.add(new THREE.Line(geo, materials.dimLine));
+        }
+
+        // -------------------------------------------------------------------
+        // 7. DYNAMIC HYDRAULIC LIFT ASSEMBLY BUILDER
+        // -------------------------------------------------------------------
+        const dynamicRefs = {
+            cutawayMeshes: [],
+            solidMeshes: [],
+            piston1Group: null,
+            piston2Group: null,
+            payloadGroup: null,
+            payloadBody: null,
+            payloadAccent: null,
+            fluidCol1: null,
+            fluidCol2: null,
+            fluidParticles: [],
+            gaugeNeedlePivot: null,
+            gaugeX: 0,
+            rod1H: 0.90,
+            rod2H: 0.86,
+            plate1H: 0.036,
+            plate2H: 0.045,
+            r1Vis: 0.056,
+            r2Vis: 0.168,
+            arrows: { effort: null, load: null, lift: null, pressures: [] }
+        };
+
+        function clearGroup(grp) {
+            while (grp.children.length > 0) {
+                grp.remove(grp.children[0]);
+            }
+        }
+
+        function buildHydraulicSystem(sysIdx) {
+            clearGroup(hydraulicAssemblyGroup);
+            clearGroup(fluidGroup);
+            clearGroup(vectorsGroup);
+            clearGroup(dimsGroup);
+
+            const sys = SYSTEMS[sysIdx];
+            const r1Vis = (sys.d1mm / 2000) * VIS_SCALE;
+            const r2Vis = (sys.d2mm / 2000) * VIS_SCALE;
+
+            dynamicRefs.cutawayMeshes = [];
+            dynamicRefs.solidMeshes = [];
+            dynamicRefs.fluidParticles = [];
+            dynamicRefs.r1Vis = r1Vis;
+            dynamicRefs.r2Vis = r2Vis;
+
+            // 1. Twin Parametric Cylinder Barrels (Cutaway & Solid Variants)
+            const buildBarrelPair = (cx, rIn) => {
+                const rOut = rIn + CYL_WALL;
+                const cutGrp = new THREE.Group();
+                const solGrp = new THREE.Group();
+
+                // Cylinder steel barrel walls
+                cutGrp.add(createHollowCylinder(rIn, rOut, CYL_H, true, materials.cylSteel, materials.cylCutFace));
+                solGrp.add(createHollowCylinder(rIn, rOut, CYL_H, false, materials.cylSteel, materials.cylCutFace));
+
+                // Top blue reinforcement flange collar
+                const flgH = 0.046;
+                const cutFlg = createHollowCylinder(rIn, rOut + 0.028, flgH, true, materials.flangeBlue, materials.cylCutFace);
+                cutFlg.position.y = CYL_H - flgH;
+                cutGrp.add(cutFlg);
+
+                const solFlg = createHollowCylinder(rIn, rOut + 0.028, flgH, false, materials.flangeBlue, materials.cylCutFace);
+                solFlg.position.y = CYL_H - flgH;
+                solGrp.add(solFlg);
+
+                // Bottom chamber plug seated on baseplate
+                const botPlug = new THREE.Mesh(
+                    new THREE.CylinderGeometry(rOut + 0.015, rOut + 0.015, FLUID_FLOOR_Y - BASE_H, 36),
+                    materials.darkBase
+                );
+                botPlug.position.set(cx, BASE_H + (FLUID_FLOOR_Y - BASE_H) / 2, 0);
+                hydraulicAssemblyGroup.add(botPlug);
+
+                cutGrp.position.set(cx, BASE_H, 0);
+                solGrp.position.set(cx, BASE_H, 0);
+                hydraulicAssemblyGroup.add(cutGrp, solGrp);
+                dynamicRefs.cutawayMeshes.push(cutGrp);
+                dynamicRefs.solidMeshes.push(solGrp);
+            };
+
+            buildBarrelPair(X1, r1Vis);
+            buildBarrelPair(X2, r2Vis);
+
+            // 2. Lower Hydraulic Connecting Manifold Pipe (Cutaway + Solid)
+            const pipeStart = X1 + r1Vis;
+            const pipeEnd = X2 - r2Vis;
+            const pipeLen = Math.max(0.08, pipeEnd - pipeStart);
+            const pipeMidX = (pipeStart + pipeEnd) / 2;
+            dynamicRefs.gaugeX = pipeMidX;
+
+            const cutPipe = createHollowCylinder(PIPE_R_IN, PIPE_R_IN + PIPE_WALL, pipeLen + 0.02, true, materials.cylSteel, materials.cylCutFace);
+            cutPipe.rotation.z = -Math.PI / 2;
+            cutPipe.position.set(pipeStart - 0.01, PIPE_Y, 0);
+            hydraulicAssemblyGroup.add(cutPipe);
+            dynamicRefs.cutawayMeshes.push(cutPipe);
+
+            const solPipe = createHollowCylinder(PIPE_R_IN, PIPE_R_IN + PIPE_WALL, pipeLen + 0.02, false, materials.cylSteel, materials.cylCutFace);
+            solPipe.rotation.z = -Math.PI / 2;
+            solPipe.position.set(pipeStart - 0.01, PIPE_Y, 0);
+            hydraulicAssemblyGroup.add(solPipe);
+            dynamicRefs.solidMeshes.push(solPipe);
+
+            // 3. Central Brass Check-Valve Block & Working 3D Analog Bourdon Gauge (0 to 5 bar)
+            const valveGroup = new THREE.Group();
+            valveGroup.position.set(pipeMidX, PIPE_Y + PIPE_R_IN + PIPE_WALL, 0);
+
+            const valveBlock = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.07, 0.08), materials.brassValve);
+            valveBlock.position.y = 0.025;
+            valveBlock.castShadow = true;
+            valveGroup.add(valveBlock);
+
+            const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.14, 16), materials.brassValve);
+            stem.position.y = 0.12;
+            valveGroup.add(stem);
+
+            const dialY = 0.27;
+            const bezel = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.045, 32).rotateX(Math.PI / 2), materials.darkBase);
+            bezel.position.y = dialY;
+            bezel.castShadow = true;
+            valveGroup.add(bezel);
+
+            const dialFace = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.082, 0.008, 32).rotateX(Math.PI / 2), materials.gaugeDial);
+            dialFace.position.set(0, dialY, 0.022);
+            valveGroup.add(dialFace);
+
+            // Bourdon Scale Tick Marks (0 to 5 bar across -130° to +130°)
+            const tickDarkMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+            const tickRedMat = new THREE.MeshBasicMaterial({ color: 0xdc2626 });
+            for (let i = 0; i <= 10; i++) {
+                const deg = -130 + i * 26;
+                const rad = (deg * Math.PI) / 180;
+                const isMajor = i % 2 === 0;
+                const tick = new THREE.Mesh(
+                    new THREE.BoxGeometry(isMajor ? 0.005 : 0.003, isMajor ? 0.017 : 0.010, 0.003),
+                    i >= 8 ? tickRedMat : tickDarkMat
+                );
+                tick.position.set(Math.sin(rad) * 0.063, dialY + Math.cos(rad) * 0.063, 0.027);
+                tick.rotation.z = -rad;
+                valveGroup.add(tick);
+            }
+
+            // Rotating Red Pressure Needle Pivot
+            const needlePivot = new THREE.Group();
+            needlePivot.position.set(0, dialY, 0.030);
+            const needleMesh = new THREE.Mesh(new THREE.BoxGeometry(0.007, 0.066, 0.005), materials.gaugeNeedle);
+            needleMesh.position.y = 0.026;
+            const pinMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.008, 16).rotateX(Math.PI / 2), materials.darkBase);
+            needlePivot.add(needleMesh, pinMesh);
+            valveGroup.add(needlePivot);
+            dynamicRefs.gaugeNeedlePivot = needlePivot;
+
+            hydraulicAssemblyGroup.add(valveGroup);
+
+            // 4. Effort & Load Piston Assemblies
+            dynamicRefs.piston1Group = createPistonAssembly(
+                r1Vis,
+                Math.max(0.016, r1Vis * 0.36),
+                dynamicRefs.rod1H,
+                r1Vis + 0.045,
+                dynamicRefs.plate1H,
+                true
+            );
+            hydraulicAssemblyGroup.add(dynamicRefs.piston1Group);
+
+            dynamicRefs.piston2Group = createPistonAssembly(
+                r2Vis,
+                Math.max(0.028, r2Vis * 0.28),
+                dynamicRefs.rod2H,
+                r2Vis + 0.055,
+                dynamicRefs.plate2H,
+                false
+            );
+            hydraulicAssemblyGroup.add(dynamicRefs.piston2Group);
+
+            // 5. Calibrated Cast-Iron Payload Mass Block
+            dynamicRefs.payloadGroup = new THREE.Group();
+            const body = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), materials.castIron);
+            body.castShadow = true;
+            body.receiveShadow = true;
+            dynamicRefs.payloadBody = body;
+
+            const accent = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.14, 1.02), materials.loadAccentOk);
+            accent.position.y = 0.36;
+            dynamicRefs.payloadAccent = accent;
+
+            dynamicRefs.payloadGroup.add(body, accent);
+            hydraulicAssemblyGroup.add(dynamicRefs.payloadGroup);
+
+            // 6. Confined Incompressible Hydraulic Oil Columns & Manifold Pipe Fluid
+            dynamicRefs.fluidCol1 = new THREE.Mesh(
+                new THREE.CylinderGeometry(r1Vis - 0.002, r1Vis - 0.002, 1, 32),
+                materials.fluidOil
+            );
+            fluidGroup.add(dynamicRefs.fluidCol1);
+
+            dynamicRefs.fluidCol2 = new THREE.Mesh(
+                new THREE.CylinderGeometry(r2Vis - 0.002, r2Vis - 0.002, 1, 32),
+                materials.fluidOil
+            );
+            fluidGroup.add(dynamicRefs.fluidCol2);
+
+            const pipeFluid = new THREE.Mesh(
+                new THREE.CylinderGeometry(PIPE_R_IN - 0.002, PIPE_R_IN - 0.002, (X2 - X1), 24).rotateZ(Math.PI / 2),
+                materials.fluidOil
+            );
+            pipeFluid.position.set((X1 + X2) / 2, PIPE_Y, 0);
+            fluidGroup.add(pipeFluid);
+
+            // Animated Flow Tracer Particles Inside Manifold Pipe
+            const pGeo = new THREE.SphereGeometry(0.009, 10, 10);
+            for (let i = 0; i < 12; i++) {
+                const pt = new THREE.Mesh(pGeo, materials.fluidParticle);
+                fluidGroup.add(pt);
+                dynamicRefs.fluidParticles.push({
+                    mesh: pt,
+                    offset: i / 12,
+                    yJitter: ((i % 3) - 1) * 0.011,
+                    zJitter: ((i % 2) * 2 - 1) * 0.008
+                });
+            }
+
+            // 7. 3D Force & Isotropic Fluid Pressure Vectors
+            dynamicRefs.arrows.effort = createForceArrow(materials.vectorEffort, 1.05);
+            dynamicRefs.arrows.load = createForceArrow(materials.vectorLoad, 1.15);
+            dynamicRefs.arrows.lift = createForceArrow(materials.vectorPressure, 1.05);
+            vectorsGroup.add(dynamicRefs.arrows.effort, dynamicRefs.arrows.load, dynamicRefs.arrows.lift);
+
+            dynamicRefs.arrows.pressures = [];
+            for (let i = 0; i < 4; i++) {
+                const pArrow = createForceArrow(materials.vectorPressure, 0.72);
+                vectorsGroup.add(pArrow);
+                dynamicRefs.arrows.pressures.push(pArrow);
+            }
+
+            // 8. 3D CAD Dimension Reference Lines
+            addDimLine(new THREE.Vector3(X1 - r1Vis, BASE_H + CYL_H + 0.09, 0), new THREE.Vector3(X1 + r1Vis, BASE_H + CYL_H + 0.09, 0));
+            addDimLine(new THREE.Vector3(X2 - r2Vis, BASE_H + CYL_H + 0.09, 0), new THREE.Vector3(X2 + r2Vis, BASE_H + CYL_H + 0.09, 0));
+            addDimLine(new THREE.Vector3(-BASE_W / 2 - 0.14, 0, 0), new THREE.Vector3(-BASE_W / 2 - 0.14, BASE_H + CYL_H, 0));
+
+            applyRenderMode();
+            updateSimulation();
+        }
+
+        // -------------------------------------------------------------------
+        // 8. PASCAL'S LAW PHYSICS SOLVER & 3D POSE UPDATE
+        // -------------------------------------------------------------------
+        function getPhysics() {
+            const sys = SYSTEMS[state.systemIndex];
+            const r1m = sys.d1mm / 2000;
+            const r2m = sys.d2mm / 2000;
+            const A1 = Math.PI * r1m * r1m;
+            const A2 = Math.PI * r2m * r2m;
+            const ima = A2 / A1;
+            const eff = state.realisticFriction ? 0.92 : 1.0;
+            const ama = ima * eff;
+
+            const loadWeightN = state.massKg * state.gravity;
+            const liftCapacityN = state.effortN * ama;
+            const requiredEffortN = loadWeightN / ama;
+            const canLift = liftCapacityN >= loadWeightN - 0.05;
+            const effortDeficitN = Math.max(0, requiredEffortN - state.effortN);
+
+            // Pascal's Law Internal Pressure (P = F1 / A1)
+            const pressurePa = state.effortN / A1;
+            const pressureKPa = pressurePa / 1000;
+            const pressureBar = pressurePa / 100000;
+
+            // Realized Stroke Displacements Conserving Fluid Volume (A1 * s1 = A2 * s2)
+            const s1m = (state.actualStrokePct / 100) * MAX_STROKE_M;
+            const s2m = s1m / ima;
+
+            // Work In & Work Out (Joules)
+            const workIn = state.effortN * s1m;
+            const workOut = loadWeightN * s2m;
+
+            return {
+                sys, A1, A2, ima, eff, ama,
+                loadWeightN, liftCapacityN, requiredEffortN, canLift, effortDeficitN,
+                pressureKPa, pressureBar, s1m, s2m, workIn, workOut
+            };
+        }
+
+        function updateSimulation() {
+            const p = getPhysics();
+            const sys = p.sys;
+
+            // Volume-conserved visual piston displacements
+            const s1Vis = (state.actualStrokePct / 100) * MAX_STROKE_VIS;
+            const s2Vis = s1Vis / p.ima;
+
+            const y1Rest = BASE_H + CYL_H - PISTON_H - 0.05;
+            const y1 = y1Rest - s1Vis;
+            const y2 = sys.y2Rest + s2Vis;
+
+            dynamicRefs.piston1Group.position.set(X1, y1, 0);
+            dynamicRefs.piston2Group.position.set(X2, y2, 0);
+
+            // Update Incompressible Oil Column Heights Right Up to Each Piston Bottom
+            const h1 = Math.max(0.02, y1 - FLUID_FLOOR_Y);
+            dynamicRefs.fluidCol1.scale.set(1, h1, 1);
+            dynamicRefs.fluidCol1.position.set(X1, FLUID_FLOOR_Y + h1 / 2, 0);
+
+            const h2 = Math.max(0.02, y2 - FLUID_FLOOR_Y);
+            dynamicRefs.fluidCol2.scale.set(1, h2, 1);
+            dynamicRefs.fluidCol2.position.set(X2, FLUID_FLOOR_Y + h2 / 2, 0);
+
+            // Subtle Pressure Glow Intensity on Hydraulic Oil
+            const pNorm = Math.min(1, p.pressureBar / 5.0);
+            materials.fluidOil.emissiveIntensity = 0.20 + pNorm * 0.45;
+
+            // Scale & Color Payload Block Dynamically with Load Mass & Equilibrium Status
+            const platTopY = y2 + PISTON_H + dynamicRefs.rod2H + dynamicRefs.plate2H;
+            const maxPlatW = dynamicRefs.r2Vis * 1.85;
+            const massScale = Math.pow(state.massKg / 150, 1 / 3);
+            const blockW = Math.min(maxPlatW, Math.max(0.14, 0.24 * massScale));
+            const blockH = Math.min(0.46, Math.max(0.13, 0.14 + (state.massKg / 1000) * 0.30));
+
+            dynamicRefs.payloadBody.scale.set(blockW, blockH, blockW * 0.9);
+            dynamicRefs.payloadAccent.scale.set(blockW * 1.02, Math.max(0.025, blockH * 0.16), blockW * 0.92);
+            dynamicRefs.payloadAccent.position.y = blockH * 0.34;
+            dynamicRefs.payloadAccent.material = p.canLift ? materials.loadAccentOk : materials.loadAccentOver;
+            dynamicRefs.payloadGroup.position.set(X2, platTopY + blockH / 2, 0);
+
+            // Rotate 3D Bourdon Pressure Gauge Needle (0 bar -> +130° left, 5 bar -> -130° right)
+            if (dynamicRefs.gaugeNeedlePivot) {
+                const clampedBar = Math.min(5.0, p.pressureBar);
+                const angleRad = ((130 - (clampedBar / 5.0) * 260) * Math.PI) / 180;
+                dynamicRefs.gaugeNeedlePivot.rotation.z = angleRad;
+            }
+
+            // Update 3D Force & Isotropic Fluid Pressure Vectors
+            vectorsGroup.visible = state.showVectors;
+            dimsGroup.visible = state.showDims;
+
+            if (state.showVectors) {
+                const effTopY = y1 + PISTON_H + dynamicRefs.rod1H + dynamicRefs.plate1H;
+                const loadTopY = platTopY + blockH;
+
+                const effLen = Math.min(0.46, 0.14 + (state.effortN / 600) * 0.32);
+                setArrowTransform(dynamicRefs.arrows.effort, new THREE.Vector3(X1, effTopY + effLen + 0.04, 0), -1, effLen);
+
+                const loadLen = Math.min(0.52, 0.16 + (p.loadWeightN / 9810) * 0.36);
+                setArrowTransform(dynamicRefs.arrows.load, new THREE.Vector3(X2, loadTopY + loadLen + 0.04, 0), -1, loadLen);
+
+                const liftLen = Math.min(0.38, 0.12 + (p.liftCapacityN / 9810) * 0.26);
+                setArrowTransform(
+                    dynamicRefs.arrows.lift,
+                    new THREE.Vector3(X2, Math.max(FLUID_FLOOR_Y + 0.04, y2 - liftLen - 0.02), dynamicRefs.r2Vis * 0.55),
+                    1,
+                    liftLen
+                );
+
+                // Internal Isotropic Hydraulic Pressure Arrows Beneath Both Pistons
+                const spread = dynamicRefs.r2Vis * 0.52;
+                const pArrowLen = 0.11 + pNorm * 0.08;
+                const offsets = [-spread, spread, -spread * 0.35, spread * 0.35];
+                dynamicRefs.arrows.pressures.forEach((arr, idx) => {
+                    const ax = idx < 2 ? (X2 + offsets[idx]) : (X1 + offsets[idx] * (dynamicRefs.r1Vis / dynamicRefs.r2Vis));
+                    const ay = idx < 2
+                        ? Math.max(FLUID_FLOOR_Y + 0.03, y2 - pArrowLen - 0.01)
+                        : Math.max(FLUID_FLOOR_Y + 0.03, y1 - pArrowLen - 0.01);
+                    setArrowTransform(arr, new THREE.Vector3(ax, ay, 0), 1, pArrowLen);
+                });
+            }
+
+            // Update HUD Telemetry Readouts
+            document.getElementById('header-ima-badge').textContent = sys.ratioLabel;
+            document.getElementById('header-sys-name').textContent = sys.name;
+
+            const statusBadge = document.getElementById('status-badge');
+            const overloadBanner = document.getElementById('overload-banner');
+            if (p.canLift) {
+                statusBadge.textContent = `LIFT READY • ${p.ama.toFixed(1)}× GAIN`;
+                statusBadge.className = 'font-mono-tech text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 tone-effort border border-emerald-400/30';
+                overloadBanner.classList.add('hidden');
+            } else {
+                statusBadge.textContent = 'OVERLOADED';
+                statusBadge.className = 'font-mono-tech text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-500/25 text-red-300 tone-load border border-red-400/40';
+                overloadBanner.classList.remove('hidden');
+                document.getElementById('overload-msg').textContent = `Need +${p.effortDeficitN.toFixed(1)} N more effort`;
+            }
+
+            document.getElementById('val-effort-n').textContent = `${state.effortN.toFixed(1)} N`;
+            document.getElementById('val-effort-req').textContent = `Min Req: ${p.requiredEffortN.toFixed(1)} N`;
+            document.getElementById('val-load-n').textContent = `${p.loadWeightN.toFixed(1)} N`;
+            document.getElementById('val-lift-cap').textContent = `Max F₂: ${p.liftCapacityN.toFixed(0)} N`;
+
+            document.getElementById('val-pressure').textContent = `${p.pressureKPa.toFixed(1)} kPa`;
+            document.getElementById('val-stroke').textContent = `${(p.s1m * 1000).toFixed(0)} / ${(p.s2m * 1000).toFixed(1)} mm`;
+            document.getElementById('val-work').textContent = `${p.workIn.toFixed(0)} / ${p.workOut.toFixed(0)} J`;
+
+            document.getElementById('val-stroke-pct').textContent = `${Math.round(state.actualStrokePct)}%`;
+            document.getElementById('mobile-stroke-pct').textContent = `${Math.round(state.actualStrokePct)}%`;
+            document.getElementById('val-effort-slider').textContent = `${state.effortN} N`;
+            document.getElementById('val-mass-slider').textContent = `${state.massKg} kg`;
+            document.getElementById('val-ama').textContent = p.ama.toFixed(2);
+            document.getElementById('val-eff').textContent = `${(p.eff * 100).toFixed(1)}%`;
+        }
+
+        // -------------------------------------------------------------------
+        // 9. 2D-PROJECTED 3D CALLOUT LABELS
+        // -------------------------------------------------------------------
+        const labelsLayer = document.getElementById('labels-layer');
+        const labelPool = [];
+
+        function projectToScreen(vec3) {
+            const v = vec3.clone().project(camera);
+            if (v.z > 1) return null;
+            return {
+                x: (v.x * 0.5 + 0.5) * window.innerWidth,
+                y: (-v.y * 0.5 + 0.5) * window.innerHeight
+            };
+        }
+
+        function updateLabels() {
+            const p = getPhysics();
+            const sys = p.sys;
+            const s1Vis = (state.actualStrokePct / 100) * MAX_STROKE_VIS;
+            const s2Vis = s1Vis / p.ima;
+            const y1 = (BASE_H + CYL_H - PISTON_H - 0.05) - s1Vis;
+            const y2 = sys.y2Rest + s2Vis;
+            const effTopY = y1 + PISTON_H + dynamicRefs.rod1H + dynamicRefs.plate1H;
+            const platTopY = y2 + PISTON_H + dynamicRefs.rod2H + dynamicRefs.plate2H;
+            const blockH = Math.min(0.46, Math.max(0.13, 0.14 + (state.massKg / 1000) * 0.30));
+
+            const items = [];
+
+            if (state.showDims) {
+                items.push({ pos: new THREE.Vector3(X1, BASE_H + CYL_H + 0.14, 0), text: `Ø₁ ${sys.d1mm} mm`, cls: 'cad-label-dim' });
+                items.push({ pos: new THREE.Vector3(X2, BASE_H + CYL_H + 0.14, 0), text: `Ø₂ ${sys.d2mm} mm`, cls: 'cad-label-dim' });
+                if (p.s1m > 0.002) {
+                    items.push({ pos: new THREE.Vector3(X1 - dynamicRefs.r1Vis - 0.14, y1 + 0.04, 0), text: `s₁: ${(p.s1m * 1000).toFixed(0)} mm`, cls: 'cad-label-dim' });
+                    items.push({ pos: new THREE.Vector3(X2 + dynamicRefs.r2Vis + 0.18, y2 + 0.04, 0), text: `s₂: ${(p.s2m * 1000).toFixed(1)} mm`, cls: 'cad-label-dim' });
+                }
+            }
+
+            if (state.showVectors) {
+                items.push({ pos: new THREE.Vector3(X1, effTopY + 0.44, 0), text: `EFFORT F₁: ${state.effortN.toFixed(0)} N`, cls: 'cad-label-effort' });
+                items.push({ pos: new THREE.Vector3(X2, platTopY + blockH + 0.48, 0), text: `LOAD W: ${p.loadWeightN.toFixed(0)} N (${state.massKg} kg)`, cls: 'cad-label-load' });
+                items.push({
+                    pos: new THREE.Vector3(dynamicRefs.gaugeX, PIPE_Y + 0.45, 0.04),
+                    text: `P = ${p.pressureKPa.toFixed(1)} kPa (${p.pressureBar.toFixed(2)} bar)`,
+                    cls: 'cad-label-pressure'
+                });
+            }
+
+            while (labelPool.length < items.length) {
+                const el = document.createElement('div');
+                el.className = 'cad-label';
+                labelsLayer.appendChild(el);
+                labelPool.push(el);
+            }
+
+            for (let i = 0; i < labelPool.length; i++) {
+                const el = labelPool[i];
+                if (i >= items.length) {
+                    el.style.display = 'none';
+                    continue;
+                }
+                const pt = projectToScreen(items[i].pos);
+                if (!pt) {
+                    el.style.display = 'none';
+                } else {
+                    el.style.display = 'block';
+                    el.className = `cad-label ${items[i].cls}`;
+                    el.textContent = items[i].text;
+                    el.style.left = `${pt.x}px`;
+                    el.style.top = `${pt.y}px`;
+                }
+            }
+        }
+
+        // -------------------------------------------------------------------
+        // 10. RENDER MODES & SMOOTH CAMERA PRESETS
+        // -------------------------------------------------------------------
+        function applyRenderMode() {
+            const isCut = state.renderMode === 'cutaway';
+            const isWire = state.renderMode === 'wireframe';
+            const isXray = state.renderMode === 'xray';
+
+            dynamicRefs.cutawayMeshes.forEach(m => { m.visible = isCut; });
+            dynamicRefs.solidMeshes.forEach(m => { m.visible = !isCut; });
+
+            cadRigGroup.traverse(obj => {
+                if (obj.isMesh && obj.material) {
+                    obj.material.wireframe = isWire;
+                }
+            });
+
+            materials.cylSteel.transparent = isXray;
+            materials.cylSteel.opacity = isXray ? 0.24 : 1.0;
+            materials.cylSteel.depthWrite = !isXray;
+            materials.cylSteel.needsUpdate = true;
+
+            materials.flangeBlue.transparent = isXray;
+            materials.flangeBlue.opacity = isXray ? 0.35 : 1.0;
+            materials.flangeBlue.depthWrite = !isXray;
+            materials.flangeBlue.needsUpdate = true;
+        }
+
+        const CAMERA_PRESETS = {
+            iso:      { pos: [1.55, 1.55, 2.55], target: [-0.04, 0.92, 0] },
+            front:    { pos: [-0.04, 1.02, 2.85], target: [-0.04, 0.95, 0] },
+            side:     { pos: [2.75, 1.05, 0.0],  target: [-0.04, 0.92, 0] },
+            top:      { pos: [-0.04, 3.60, 0.45], target: [-0.04, 0.85, 0] },
+            manifold: { pos: [-0.05, 0.58, 1.05], target: [-0.08, 0.36, 0] }
+        };
+
+        let camAnim = null;
+        function setCameraPreset(key) {
+            const p = CAMERA_PRESETS[key];
+            if (!p) return;
+            camAnim = {
+                startPos: camera.position.clone(),
+                endPos: new THREE.Vector3(...p.pos),
+                startTgt: controls.target.clone(),
+                endTgt: new THREE.Vector3(...p.target),
+                t: 0
+            };
+            document.querySelectorAll('.cam-btn').forEach(btn => {
+                const active = btn.dataset.cam === key;
+                btn.classList.toggle('bg-blue-600', active);
+                btn.classList.toggle('text-white', active);
+                if (!active) btn.classList.add('bg-slate-500/20');
+                else btn.classList.remove('bg-slate-500/20');
+            });
+        }
+
+        // -------------------------------------------------------------------
+        // 11. REAL-TIME 3D CAD MESH EXPORTERS (.STL & .OBJ)
+        // -------------------------------------------------------------------
+        let toastTimer = null;
+        function showToast(msg) {
+            const t = document.getElementById('toast');
+            t.textContent = msg;
+            t.classList.remove('opacity-0', 'translate-y-3');
+            if (toastTimer) clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => t.classList.add('opacity-0', 'translate-y-3'), 2600);
+        }
+
+        function triggerDownload(content, filename, mime) {
+            const blob = new Blob([content], { type: mime });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        function isMeshVisibleInHierarchy(obj) {
+            let cur = obj;
+            while (cur) {
+                if (!cur.visible) return false;
+                cur = cur.parent;
+            }
+            return true;
+        }
+
+        function exportSTL() {
+            try {
+                cadRigGroup.updateMatrixWorld(true);
+                let stl = 'solid HydroCAD_Lift\n';
+                const vA = new THREE.Vector3(), vB = new THREE.Vector3(), vC = new THREE.Vector3();
+                const cb = new THREE.Vector3(), ab = new THREE.Vector3();
+
+                cadRigGroup.traverse(obj => {
+                    if (!obj.isMesh || !obj.geometry || !isMeshVisibleInHierarchy(obj)) return;
+                    const geo = obj.geometry;
+                    const pos = geo.attributes.position;
+                    if (!pos) return;
+                    const index = geo.index;
+                    const mat = obj.matrixWorld;
+
+                    const addTri = (i1, i2, i3) => {
+                        vA.fromBufferAttribute(pos, i1).applyMatrix4(mat);
+                        vB.fromBufferAttribute(pos, i2).applyMatrix4(mat);
+                        vC.fromBufferAttribute(pos, i3).applyMatrix4(mat);
+                        cb.subVectors(vC, vB);
+                        ab.subVectors(vA, vB);
+                        cb.cross(ab).normalize();
+                        stl += `facet normal ${cb.x.toFixed(5)} ${cb.y.toFixed(5)} ${cb.z.toFixed(5)}\n  outer loop\n`;
+                        stl += `    vertex ${vA.x.toFixed(5)} ${vA.y.toFixed(5)} ${vA.z.toFixed(5)}\n`;
+                        stl += `    vertex ${vB.x.toFixed(5)} ${vB.y.toFixed(5)} ${vB.z.toFixed(5)}\n`;
+                        stl += `    vertex ${vC.x.toFixed(5)} ${vC.y.toFixed(5)} ${vC.z.toFixed(5)}\n`;
+                        stl += `  endloop\nendfacet\n`;
+                    };
+
+                    if (index) {
+                        for (let i = 0; i < index.count; i += 3) {
+                            addTri(index.getX(i), index.getX(i + 1), index.getX(i + 2));
+                        }
+                    } else {
+                        for (let i = 0; i < pos.count; i += 3) {
+                            addTri(i, i + 1, i + 2);
+                        }
+                    }
+                });
+
+                stl += 'endsolid HydroCAD_Lift\n';
+                const tag = SYSTEMS[state.systemIndex].ratioLabel.replace(':', '-');
+                triggerDownload(stl, `hydraulic_lift_${tag}.stl`, 'model/stl');
+                showToast(`Exported hydraulic_lift_${tag}.stl`);
+            } catch (err) {
+                showToast('STL export error: ' + err.message);
+            }
+        }
+
+        function exportOBJ() {
+            try {
+                cadRigGroup.updateMatrixWorld(true);
+                let objStr = '# HydroCAD 3D Pascal Law Hydraulic Lift Export\n';
+                let vertexOffset = 1;
+                const v = new THREE.Vector3();
+
+                cadRigGroup.traverse(mesh => {
+                    if (!mesh.isMesh || !mesh.geometry || !isMeshVisibleInHierarchy(mesh)) return;
+                    const geo = mesh.geometry;
+                    const pos = geo.attributes.position;
+                    if (!pos) return;
+                    const mat = mesh.matrixWorld;
+
+                    for (let i = 0; i < pos.count; i++) {
+                        v.fromBufferAttribute(pos, i).applyMatrix4(mat);
+                        objStr += `v ${v.x.toFixed(5)} ${v.y.toFixed(5)} ${v.z.toFixed(5)}\n`;
+                    }
+                    const index = geo.index;
+                    if (index) {
+                        for (let i = 0; i < index.count; i += 3) {
+                            objStr += `f ${index.getX(i) + vertexOffset} ${index.getX(i + 1) + vertexOffset} ${index.getX(i + 2) + vertexOffset}\n`;
+                        }
+                    } else {
+                        for (let i = 0; i < pos.count; i += 3) {
+                            objStr += `f ${i + vertexOffset} ${i + 1 + vertexOffset} ${i + 2 + vertexOffset}\n`;
+                        }
+                    }
+                    vertexOffset += pos.count;
+                });
+
+                const tag = SYSTEMS[state.systemIndex].ratioLabel.replace(':', '-');
+                triggerDownload(objStr, `hydraulic_lift_${tag}.obj`, 'text/plain');
+                showToast(`Exported hydraulic_lift_${tag}.obj`);
+            } catch (err) {
+                showToast('OBJ export error: ' + err.message);
+            }
+        }
+
+        // -------------------------------------------------------------------
+        // 12. UI EVENT LISTENERS
+        // -------------------------------------------------------------------
+        function syncControlSliders() {
+            document.getElementById('slider-effort').value = state.effortN;
+            document.getElementById('slider-mass').value = state.massKg;
+            document.getElementById('slider-stroke').value = state.targetStrokePct;
+            document.getElementById('slider-stroke-mobile').value = state.targetStrokePct;
+        }
+
+        function autoMatchEffort() {
+            const p = getPhysics();
+            const needed = Math.ceil((p.requiredEffortN * 1.08) / 5) * 5;
+            if (needed > 600) {
+                state.effortN = 600;
+                syncControlSliders();
+                updateSimulation();
+                showToast('Max effort 600 N reached — pick a higher A₂:A₁ ratio or lower load!');
+                return;
+            }
+            state.effortN = Math.max(10, needed);
+            syncControlSliders();
+            updateSimulation();
+            showToast(`Effort balanced to ${state.effortN} N for smooth lifting`);
+        }
+
+        // Cylinder Configuration Selector
+        document.querySelectorAll('.sys-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const idx = parseInt(btn.dataset.sys, 10);
+                const sys = SYSTEMS[idx];
+                state.systemIndex = idx;
+                state.effortN = sys.defaultEffortN;
+                state.massKg = sys.defaultMassKg;
+                state.targetStrokePct = 0;
+                state.actualStrokePct = 0;
+                syncControlSliders();
+
+                document.querySelectorAll('.sys-btn').forEach(b => {
+                    const active = parseInt(b.dataset.sys, 10) === idx;
+                    b.classList.toggle('border-cyan-500', active);
+                    b.classList.toggle('bg-cyan-500/15', active);
+                    b.classList.toggle('border-slate-500/25', !active);
+                    const badge = b.querySelector('span');
+                    badge.classList.toggle('bg-cyan-500', active);
+                    badge.classList.toggle('text-slate-950', active);
+                    badge.classList.toggle('bg-slate-500/20', !active);
+                });
+
+                buildHydraulicSystem(idx);
+            });
+        });
+
+        // Independent Effort & Load Sliders
+        document.getElementById('slider-effort').addEventListener('input', e => {
+            state.effortN = parseFloat(e.target.value);
+            updateSimulation();
+        });
+        document.getElementById('slider-mass').addEventListener('input', e => {
+            state.massKg = parseFloat(e.target.value);
+            updateSimulation();
+        });
+        document.getElementById('btn-auto-balance').addEventListener('click', autoMatchEffort);
+        document.getElementById('btn-auto-balance-banner').addEventListener('click', autoMatchEffort);
+
+        // Synced Input Stroke Sliders (Desktop + Mobile)
+        function onStrokeChange(val) {
+            state.targetStrokePct = parseFloat(val);
+            document.getElementById('slider-stroke').value = state.targetStrokePct;
+            document.getElementById('slider-stroke-mobile').value = state.targetStrokePct;
+            const p = getPhysics();
+            if (p.canLift) {
+                state.actualStrokePct = state.targetStrokePct;
+                updateSimulation();
+            } else if (state.targetStrokePct > 4) {
+                showToast('Overloaded! Increase Effort F₁ or tap Auto-Balance.');
+            }
+        }
+        document.getElementById('slider-stroke').addEventListener('input', e => onStrokeChange(e.target.value));
+        document.getElementById('slider-stroke-mobile').addEventListener('input', e => onStrokeChange(e.target.value));
+
+        // Play / Pause Auto-Cycle
+        function togglePlay() {
+            const p = getPhysics();
+            if (!state.isPlaying && !p.canLift) {
+                showToast('Overloaded! Increase Effort F₁ or tap Auto-Balance first.');
+                return;
+            }
+            state.isPlaying = !state.isPlaying;
+            document.querySelectorAll('.play-icon').forEach(el => el.classList.toggle('hidden', state.isPlaying));
+            document.querySelectorAll('.pause-icon').forEach(el => el.classList.toggle('hidden', !state.isPlaying));
+            document.getElementById('play-label').textContent = state.isPlaying ? 'Pause' : 'Auto-Cycle';
+        }
+        document.getElementById('btn-play').addEventListener('click', togglePlay);
+        document.getElementById('btn-play-mobile').addEventListener('click', togglePlay);
+
+        // Reset Button
+        document.getElementById('btn-reset').addEventListener('click', () => {
+            if (state.isPlaying) togglePlay();
+            const sys = SYSTEMS[state.systemIndex];
+            state.effortN = sys.defaultEffortN;
+            state.massKg = sys.defaultMassKg;
+            state.targetStrokePct = 0;
+            state.actualStrokePct = 0;
+            syncControlSliders();
+            updateSimulation();
+            setCameraPreset('iso');
+        });
+
+        // Gravity & Seal Friction Controls
+        document.getElementById('select-gravity').addEventListener('change', e => {
+            state.gravity = parseFloat(e.target.value);
+            updateSimulation();
+        });
+
+        document.getElementById('btn-friction').addEventListener('click', () => {
+            state.realisticFriction = !state.realisticFriction;
+            const btn = document.getElementById('btn-friction');
+            const readout = document.getElementById('friction-readout');
+            if (state.realisticFriction) {
+                btn.textContent = 'Real Seals (92%)';
+                btn.className = 'w-full rounded-xl px-2.5 py-1.5 text-xs font-bold border border-amber-500/40 bg-amber-500/15 text-amber-400 tone-amber transition';
+                readout.classList.remove('hidden');
+            } else {
+                btn.textContent = 'Ideal (100%)';
+                btn.className = 'w-full rounded-xl px-2.5 py-1.5 text-xs font-bold border border-emerald-500/40 bg-emerald-500/15 text-emerald-400 tone-effort transition';
+                readout.classList.add('hidden');
+            }
+            updateSimulation();
+        });
+
+        // Render Mode Buttons
+        document.querySelectorAll('.mode-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                state.renderMode = btn.dataset.mode;
+                document.querySelectorAll('.mode-btn').forEach(b => {
+                    const active = b.dataset.mode === state.renderMode;
+                    b.classList.toggle('bg-blue-600', active);
+                    b.classList.toggle('text-white', active);
+                    b.classList.toggle('bg-slate-500/20', !active);
+                });
+                applyRenderMode();
+            });
+        });
+
+        // Overlay Toggles
+        document.getElementById('toggle-vectors').addEventListener('click', function () {
+            state.showVectors = !state.showVectors;
+            this.classList.toggle('opacity-45', !state.showVectors);
+            updateSimulation();
+        });
+        document.getElementById('toggle-dims').addEventListener('click', function () {
+            state.showDims = !state.showDims;
+            this.classList.toggle('opacity-45', !state.showDims);
+            updateSimulation();
+        });
+
+        // Camera Presets
+        document.querySelectorAll('.cam-btn').forEach(btn => {
+            btn.addEventListener('click', () => setCameraPreset(btn.dataset.cam));
+        });
+
+        // Theme Toggle (Dark Blueprint vs Light Studio CAD)
+        document.getElementById('btn-theme').addEventListener('click', () => {
+            state.darkTheme = !state.darkTheme;
+            scene.background = new THREE.Color(state.darkTheme ? 0x0b1120 : 0xf1f5f9);
+            gridHelperDark.visible = state.darkTheme;
+            gridHelperLight.visible = !state.darkTheme;
+            document.getElementById('icon-sun').classList.toggle('hidden', !state.darkTheme);
+            document.getElementById('icon-moon').classList.toggle('hidden', state.darkTheme);
+
+            document.querySelectorAll('.cad-glass-dark, .cad-glass-light').forEach(el => {
+                el.classList.toggle('cad-glass-dark', state.darkTheme);
+                el.classList.toggle('cad-glass-light', !state.darkTheme);
+            });
+        });
+
+        // Mobile Controls Drawer Open / Close
+        const drawer = document.getElementById('control-drawer');
+        document.getElementById('btn-open-drawer').addEventListener('click', () => drawer.classList.remove('translate-y-full'));
+        document.getElementById('btn-close-drawer').addEventListener('click', () => drawer.classList.add('translate-y-full'));
+
+        // Pascal's Law Guide Modal
+        const guideModal = document.getElementById('guide-modal');
+        document.getElementById('btn-guide').addEventListener('click', () => guideModal.classList.remove('hidden'));
+        document.getElementById('btn-close-guide').addEventListener('click', () => guideModal.classList.add('hidden'));
+        guideModal.addEventListener('click', e => { if (e.target === guideModal) guideModal.classList.add('hidden'); });
+
+        // Export Dropdown
+        const exportDrop = document.getElementById('export-dropdown');
+        document.getElementById('btn-export-toggle').addEventListener('click', e => {
+            e.stopPropagation();
+            exportDrop.classList.toggle('hidden');
+        });
+        document.addEventListener('click', () => exportDrop.classList.add('hidden'));
+        document.getElementById('btn-export-stl').addEventListener('click', () => { exportDrop.classList.add('hidden'); exportSTL(); });
+        document.getElementById('btn-export-obj').addEventListener('click', () => { exportDrop.classList.add('hidden'); exportOBJ(); });
+
+        // Responsive Window Resize
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // -------------------------------------------------------------------
+        // 13. MAIN ANIMATION LOOP (Started on window.onload)
+        // -------------------------------------------------------------------
+        let lastTime = performance.now();
+
+        function animate(now) {
+            requestAnimationFrame(animate);
+            const dt = Math.min(0.05, (now - lastTime) / 1000);
+            lastTime = now;
+
+            const p = getPhysics();
+            let needsUpdate = false;
+            let flowVel = 0;
+
+            // Auto-Cycle Lift Stroke (auto-pauses cleanly if overloaded)
+            if (state.isPlaying) {
+                if (p.canLift) {
+                    const prev = state.targetStrokePct;
+                    state.targetStrokePct += state.playDir * dt * 30;
+                    if (state.targetStrokePct >= 100) { state.targetStrokePct = 100; state.playDir = -1; }
+                    if (state.targetStrokePct <= 0)   { state.targetStrokePct = 0;   state.playDir = 1; }
+                    state.actualStrokePct = state.targetStrokePct;
+                    flowVel = (state.targetStrokePct - prev) / Math.max(0.001, dt);
+                    document.getElementById('slider-stroke').value = state.targetStrokePct;
+                    document.getElementById('slider-stroke-mobile').value = state.targetStrokePct;
+                    needsUpdate = true;
+                } else {
+                    togglePlay();
+                }
+            } else {
+                // Smoothly settle payload downward under gravity if Effort < Required
+                if (!p.canLift && state.actualStrokePct > 0.05) {
+                    const prev = state.actualStrokePct;
+                    state.actualStrokePct = Math.max(0, state.actualStrokePct - dt * 55);
+                    flowVel = (state.actualStrokePct - prev) / Math.max(0.001, dt);
+                    needsUpdate = true;
+                } else if (p.canLift && Math.abs(state.actualStrokePct - state.targetStrokePct) > 0.1) {
+                    const prev = state.actualStrokePct;
+                    state.actualStrokePct += (state.targetStrokePct - state.actualStrokePct) * Math.min(1, dt * 10);
+                    flowVel = (state.actualStrokePct - prev) / Math.max(0.001, dt);
+                    needsUpdate = true;
+                }
+            }
+
+            if (needsUpdate) {
+                updateSimulation();
+            }
+
+            // Animate Fluid Tracer Particles Along Connecting Manifold Pipe
+            state.flowPhase = (state.flowPhase + dt * (flowVel * 0.015) + 10) % 1;
+            const span = X2 - X1;
+            dynamicRefs.fluidParticles.forEach(pt => {
+                const t = (pt.offset + state.flowPhase) % 1;
+                pt.mesh.position.set(X1 + t * span, PIPE_Y + pt.yJitter, pt.zJitter);
+            });
+
+            // Smooth Camera Preset Interpolation
+            if (camAnim) {
+                camAnim.t = Math.min(1, camAnim.t + dt * 3.2);
+                const ease = 1 - Math.pow(1 - camAnim.t, 3);
+                camera.position.lerpVectors(camAnim.startPos, camAnim.endPos, ease);
+                controls.target.lerpVectors(camAnim.startTgt, camAnim.endTgt, ease);
+                if (camAnim.t >= 1) camAnim = null;
+            }
+
+            controls.update();
+            renderer.render(scene, camera);
+            updateLabels();
+        }
+
+        window.onload = function () {
+            try {
+                buildHydraulicSystem(state.systemIndex);
+                lastTime = performance.now();
+                animate(lastTime);
+            } catch (err) {
+                showToast('3D initialization error: ' + err.message);
+            }
+        };
+    })();
+    </script>
+</body>
+</html>
